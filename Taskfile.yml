@@ -1,0 +1,14 @@
+---
+version: "3"
+
+dotenv: ['.env', '{{.ENV}}/.env', '{{.HOME}}/.env']
+
+tasks:
+  hello:
+    cmds:
+      - echo 'Hello World from Task!'
+    silent: true
+
+  test:
+    cmds:
+      - go test -v -coverprofile="coverage.txt" -covermode=atomic ./... -count=1

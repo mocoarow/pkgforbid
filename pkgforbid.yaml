@@ -1,0 +1,21 @@
+---
+packageConfigs:
+  "github.com/foo/bar/domain":
+    forbiddenPackages:
+      - net/http
+      - database/sql
+      - gorm.io/gorm
+      - github.com/foo/bar/repository
+  "github.com/foo/bar/service":
+    forbiddenPackages:
+      - github.com/foo/bar/repository
+  "a":
+    forbiddenPackages:
+      - time
+      - json
+      - net/http
+  "b":
+    forbiddenPackages:
+      - fmt
+      - json
+debug: true
