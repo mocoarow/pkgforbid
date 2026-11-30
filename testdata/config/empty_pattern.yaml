@@ -1,0 +1,5 @@
+packageConfigs:
+  c/layer/registered:
+    forbiddenPackages: [net/http]
+requiredPackages:
+  - ""

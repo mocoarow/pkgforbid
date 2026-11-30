@@ -1,10 +1,13 @@
 package pkgforbid
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"io"
 	"os"
+	"path"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"go.yaml.in/yaml/v4"
@@ -13,6 +16,9 @@ import (
 
 var (
 	appValidator = validator.New()
+
+	// ErrInvalidRequiredPattern is returned when a requiredPackages entry is malformed.
+	ErrInvalidRequiredPattern = errors.New("invalid required package pattern")
 
 	ConfigFile *string
 
@@ -42,8 +48,9 @@ type filePackageConfig struct {
 }
 
 type fileConfig struct {
-	PackageConfigs map[string]filePackageConfig `yaml:"packageConfigs" validate:"required"`
-	Debug          bool                         `yaml:"debug"`
+	PackageConfigs   map[string]filePackageConfig `yaml:"packageConfigs" validate:"required"`
+	RequiredPackages []string                     `yaml:"requiredPackages"`
+	Debug            bool                         `yaml:"debug"`
 }
 
 type appPackageConfig struct {
@@ -51,8 +58,25 @@ type appPackageConfig struct {
 }
 
 type appConfig struct {
-	packageConfigs map[string]appPackageConfig
-	debug          bool
+	packageConfigs   map[string]appPackageConfig
+	requiredPackages []string
+	debug            bool
+}
+
+func validatePattern(pattern string) error {
+	for segment := range strings.SplitSeq(pattern, "/") {
+		// These never appear in an import path, and "**" and "..." look recursive
+		// but would silently match one segment or nothing.
+		if segment == "" || segment == "." || segment == ".." ||
+			strings.Contains(segment, "**") || strings.Contains(segment, "...") {
+			return fmt.Errorf("%w: %q", ErrInvalidRequiredPattern, pattern)
+		}
+		// Segments are matched one by one, so each must be a valid pattern on its own.
+		if _, err := path.Match(segment, ""); err != nil {
+			return fmt.Errorf("%w: %q: %w", ErrInvalidRequiredPattern, pattern, err)
+		}
+	}
+	return nil
 }
 
 func loadConfig() (*appConfig, error) {
@@ -92,9 +116,16 @@ func loadConfig() (*appConfig, error) {
 		packageConfigs[importer] = appPackageConfig
 	}
 
+	for _, pattern := range fileConfig.RequiredPackages {
+		if err := validatePattern(pattern); err != nil {
+			return nil, fmt.Errorf("requiredPackages in %s: %w", configFilePath, err)
+		}
+	}
+
 	appConfig := appConfig{
-		packageConfigs: packageConfigs,
-		debug:          fileConfig.Debug,
+		packageConfigs:   packageConfigs,
+		requiredPackages: fileConfig.RequiredPackages,
+		debug:            fileConfig.Debug,
 	}
 
 	return &appConfig, nil
