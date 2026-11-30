@@ -7,7 +7,7 @@ import (
 	"golang.org/x/tools/go/analysis/singlechecker"
 	"golang.org/x/tools/go/packages"
 
-	"github.com/pecolynx/pkgforbid"
+	"github.com/mocoarow/pkgforbid"
 )
 
 func makeDependencies(srcPkgPath string, dependencyList map[string]map[string]bool, dependencyMap map[string]map[string]bool) error {
