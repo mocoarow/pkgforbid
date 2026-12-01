@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
-	"io"
 	"os"
 	"path"
 	"strings"
@@ -113,24 +112,18 @@ func loadConfig() (*appConfig, error) {
 		configFilePath = *ConfigFile
 	}
 
-	f, err := os.Open(configFilePath)
+	confContent, err := os.ReadFile(configFilePath)
 	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	confContent, err := io.ReadAll(f)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 
 	fileConfig := fileConfig{}
 	if err := yaml.Unmarshal(confContent, &fileConfig); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse config %s: %w", configFilePath, err)
 	}
 
 	if err := appValidator.Struct(&fileConfig); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate config %s: %w", configFilePath, err)
 	}
 
 	packageConfigs := map[string]appPackageConfig{}

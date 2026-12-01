@@ -1,11 +1,21 @@
 package pkgforbid_test
 
 import (
+	"io/fs"
 	"testing"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v4"
 
 	"github.com/mocoarow/pkgforbid"
+)
+
+const (
+	missingConfig          = "testdata/config/missing.yaml"
+	duplicateKeyConfig     = "testdata/config/duplicate_key.yaml"
+	noPackageConfigsConfig = "testdata/config/no_package_configs.yaml"
+	invalidPatternConfig   = "testdata/config/invalid_pattern.yaml"
 )
 
 // ConfigFile is a package-level variable, so tests calling this must not run in parallel.
@@ -88,7 +98,7 @@ func Test_loadConfig_shouldReturnErrInvalidRequiredPattern_whenPatternIsInvalid(
 		name       string
 		configFile string
 	}{
-		{name: "empty segment", configFile: "testdata/config/invalid_pattern.yaml"},
+		{name: "empty segment", configFile: invalidPatternConfig},
 		{name: "empty pattern", configFile: "testdata/config/empty_pattern.yaml"},
 	}
 	for _, tt := range tests {
@@ -103,4 +113,63 @@ func Test_loadConfig_shouldReturnErrInvalidRequiredPattern_whenPatternIsInvalid(
 			require.ErrorIs(t, err, pkgforbid.ErrInvalidRequiredPattern)
 		})
 	}
+}
+
+func Test_loadConfig_shouldIncludeConfigPath_whenLoadFails(t *testing.T) {
+	tests := []struct {
+		name       string
+		configFile string
+	}{
+		{name: "missing file", configFile: missingConfig},
+		{name: "duplicate key", configFile: duplicateKeyConfig},
+		{name: "missing packageConfigs", configFile: noPackageConfigsConfig},
+		{name: "invalid required pattern", configFile: invalidPatternConfig},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// given
+			setConfigFile(t, tt.configFile)
+
+			// when
+			_, err := pkgforbid.LoadConfig()
+
+			// then
+			require.ErrorContains(t, err, tt.configFile)
+		})
+	}
+}
+
+func Test_loadConfig_shouldReturnErrNotExist_whenConfigFileIsMissing(t *testing.T) {
+	// given
+	setConfigFile(t, missingConfig)
+
+	// when
+	_, err := pkgforbid.LoadConfig()
+
+	// then
+	require.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+func Test_loadConfig_shouldReturnLoadErrors_whenConfigHasDuplicateKey(t *testing.T) {
+	// given
+	setConfigFile(t, duplicateKeyConfig)
+
+	// when
+	_, err := pkgforbid.LoadConfig()
+
+	// then
+	var loadErrors *yaml.LoadErrors
+	require.ErrorAs(t, err, &loadErrors)
+}
+
+func Test_loadConfig_shouldReturnValidationErrors_whenPackageConfigsIsMissing(t *testing.T) {
+	// given
+	setConfigFile(t, noPackageConfigsConfig)
+
+	// when
+	_, err := pkgforbid.LoadConfig()
+
+	// then
+	var validationErrors validator.ValidationErrors
+	require.ErrorAs(t, err, &validationErrors)
 }
