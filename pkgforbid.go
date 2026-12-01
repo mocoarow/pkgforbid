@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
+	"go/types"
 	"io"
 	"os"
 	"path"
@@ -77,6 +78,33 @@ func validatePattern(pattern string) error {
 		}
 	}
 	return nil
+}
+
+func matchesPattern(pattern, pkgPath string) bool {
+	patternSegments := strings.Split(pattern, "/")
+	pkgSegments := strings.Split(pkgPath, "/")
+	if len(pkgSegments) < len(patternSegments) {
+		return false
+	}
+	matched, err := path.Match(pattern, strings.Join(pkgSegments[:len(patternSegments)], "/"))
+	return err == nil && matched
+}
+
+func isTestPackage(pkg *types.Package) bool {
+	return strings.HasSuffix(pkg.Name(), "_test") ||
+		(pkg.Name() == "main" && strings.HasSuffix(pkg.Path(), ".test"))
+}
+
+func (c *appConfig) isRequired(pkg *types.Package) bool {
+	if isTestPackage(pkg) {
+		return false
+	}
+	for _, pattern := range c.requiredPackages {
+		if matchesPattern(pattern, pkg.Path()) {
+			return true
+		}
+	}
+	return false
 }
 
 func loadConfig() (*appConfig, error) {
@@ -183,6 +211,10 @@ func run(pass *analysis.Pass) (interface{}, error) {
 
 	if !found && appConfig.debug {
 		fmt.Printf("config for %s is not found\n", pass.Pkg.Path())
+	}
+
+	if !found && appConfig.isRequired(pass.Pkg) && len(pass.Files) > 0 {
+		pass.Reportf(pass.Files[0].Name.Pos(), "package %s is not registered in packageConfigs", pass.Pkg.Path())
 	}
 
 	return nil, nil

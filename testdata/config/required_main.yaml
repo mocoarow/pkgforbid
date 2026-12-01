@@ -1,0 +1,4 @@
+packageConfigs:
+  main: {forbiddenPackages: [net/http]}
+requiredPackages:
+  - c/layer

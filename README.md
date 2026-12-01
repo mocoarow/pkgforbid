@@ -66,11 +66,14 @@ packageConfigs:
   "github.com/foo/bar/service":
     forbiddenPackages:
       - github.com/foo/bar/repository
+requiredPackages:
+  - "github.com/foo/bar/*/domain"
 debug: false  # Set to true to see detailed debug output
 ```
 
 - `packageConfigs`: Maps package paths to their forbidden import rules
 - `forbiddenPackages`: List of packages that the specified package cannot import (directly or transitively)
+- `requiredPackages`: Packages matching these patterns must be listed in `packageConfigs`, otherwise they are reported. A pattern also matches packages under it, and `*` matches one path segment: `github.com/foo/bar/*/domain` matches `github.com/foo/bar/x/domain/user`.
 - `debug`: When `true`, shows detailed information about package analysis
 
 ## Example Output

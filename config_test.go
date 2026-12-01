@@ -56,6 +56,8 @@ func Test_validatePattern_shouldReturnNil_whenPatternIsValid(t *testing.T) {
 		{name: "single segment", pattern: "a"},
 		{name: "multiple segments", pattern: "a/b"},
 		{name: "wildcard segment", pattern: "a/*/b"},
+		{name: "char class segment", pattern: "a/b[0-9]"},
+		{name: "escaped char segment", pattern: `a/b\*`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
