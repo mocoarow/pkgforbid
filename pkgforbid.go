@@ -1,10 +1,13 @@
 package pkgforbid
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
-	"io"
+	"go/types"
 	"os"
+	"path"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"go.yaml.in/yaml/v4"
@@ -13,6 +16,9 @@ import (
 
 var (
 	appValidator = validator.New()
+
+	// ErrInvalidRequiredPattern is returned when a requiredPackages entry is malformed.
+	ErrInvalidRequiredPattern = errors.New("invalid required package pattern")
 
 	ConfigFile *string
 
@@ -42,8 +48,9 @@ type filePackageConfig struct {
 }
 
 type fileConfig struct {
-	PackageConfigs map[string]filePackageConfig `yaml:"packageConfigs" validate:"required"`
-	Debug          bool                         `yaml:"debug"`
+	PackageConfigs   map[string]filePackageConfig `yaml:"packageConfigs" validate:"required"`
+	RequiredPackages []string                     `yaml:"requiredPackages"`
+	Debug            bool                         `yaml:"debug"`
 }
 
 type appPackageConfig struct {
@@ -51,8 +58,52 @@ type appPackageConfig struct {
 }
 
 type appConfig struct {
-	packageConfigs map[string]appPackageConfig
-	debug          bool
+	packageConfigs   map[string]appPackageConfig
+	requiredPackages []string
+	debug            bool
+}
+
+func validatePattern(pattern string) error {
+	for segment := range strings.SplitSeq(pattern, "/") {
+		// These never appear in an import path, and "**" and "..." look recursive
+		// but would silently match one segment or nothing.
+		if segment == "" || segment == "." || segment == ".." ||
+			strings.Contains(segment, "**") || strings.Contains(segment, "...") {
+			return fmt.Errorf("%w: %q", ErrInvalidRequiredPattern, pattern)
+		}
+		// Segments are matched one by one, so each must be a valid pattern on its own.
+		if _, err := path.Match(segment, ""); err != nil {
+			return fmt.Errorf("%w: %q: %w", ErrInvalidRequiredPattern, pattern, err)
+		}
+	}
+	return nil
+}
+
+func matchesPattern(pattern, pkgPath string) bool {
+	patternSegments := strings.Split(pattern, "/")
+	pkgSegments := strings.Split(pkgPath, "/")
+	if len(pkgSegments) < len(patternSegments) {
+		return false
+	}
+	matched, err := path.Match(pattern, strings.Join(pkgSegments[:len(patternSegments)], "/"))
+	return err == nil && matched
+}
+
+func isTestPackage(pkg *types.Package) bool {
+	return strings.HasSuffix(pkg.Name(), "_test") ||
+		(pkg.Name() == "main" && strings.HasSuffix(pkg.Path(), ".test"))
+}
+
+func (c *appConfig) isRequired(pkg *types.Package) bool {
+	if isTestPackage(pkg) {
+		return false
+	}
+	for _, pattern := range c.requiredPackages {
+		if matchesPattern(pattern, pkg.Path()) {
+			return true
+		}
+	}
+	return false
 }
 
 func loadConfig() (*appConfig, error) {
@@ -61,24 +112,18 @@ func loadConfig() (*appConfig, error) {
 		configFilePath = *ConfigFile
 	}
 
-	f, err := os.Open(configFilePath)
+	confContent, err := os.ReadFile(configFilePath)
 	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
-	confContent, err := io.ReadAll(f)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 
 	fileConfig := fileConfig{}
 	if err := yaml.Unmarshal(confContent, &fileConfig); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse config %s: %w", configFilePath, err)
 	}
 
 	if err := appValidator.Struct(&fileConfig); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("validate config %s: %w", configFilePath, err)
 	}
 
 	packageConfigs := map[string]appPackageConfig{}
@@ -92,9 +137,16 @@ func loadConfig() (*appConfig, error) {
 		packageConfigs[importer] = appPackageConfig
 	}
 
+	for _, pattern := range fileConfig.RequiredPackages {
+		if err := validatePattern(pattern); err != nil {
+			return nil, fmt.Errorf("requiredPackages in %s: %w", configFilePath, err)
+		}
+	}
+
 	appConfig := appConfig{
-		packageConfigs: packageConfigs,
-		debug:          fileConfig.Debug,
+		packageConfigs:   packageConfigs,
+		requiredPackages: fileConfig.RequiredPackages,
+		debug:            fileConfig.Debug,
 	}
 
 	return &appConfig, nil
@@ -152,6 +204,10 @@ func run(pass *analysis.Pass) (interface{}, error) {
 
 	if !found && appConfig.debug {
 		fmt.Printf("config for %s is not found\n", pass.Pkg.Path())
+	}
+
+	if !found && appConfig.isRequired(pass.Pkg) && len(pass.Files) > 0 {
+		pass.Reportf(pass.Files[0].Name.Pos(), "package %s is not registered in packageConfigs", pass.Pkg.Path())
 	}
 
 	return nil, nil

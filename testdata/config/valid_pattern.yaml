@@ -1,0 +1,6 @@
+packageConfigs:
+  c/layer/registered:
+    forbiddenPackages: [net/http]
+requiredPackages:
+  - c/layer
+  - c/*/domain

@@ -1,0 +1,8 @@
+packageConfigs:
+  c/layer/registered: {forbiddenPackages: [net/http]}
+  c/layer/exttest: {forbiddenPackages: [net/http]}
+  c/layer/inttest: {forbiddenPackages: [net/http]}
+requiredPackages:
+  - c/layer
+  - c/*/domain
+  - c/deep/x
