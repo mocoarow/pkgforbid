@@ -1,6 +1,6 @@
 module github.com/mocoarow/pkgforbid
 
-go 1.24.6
+go 1.26.0
 
 require (
 	github.com/go-playground/validator/v10 v10.27.0
