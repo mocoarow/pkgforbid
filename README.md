@@ -1,5 +1,10 @@
 # pkgforbid
 
+[![Test](https://img.shields.io/github/actions/workflow/status/mocoarow/pkgforbid/test.yml?branch=main&event=push&logo=github&label=test)](https://github.com/mocoarow/pkgforbid/actions/workflows/test.yml)
+[![Codecov](https://img.shields.io/codecov/c/github/mocoarow/pkgforbid?logo=codecov)](https://codecov.io/gh/mocoarow/pkgforbid)
+[![Go Reference](https://pkg.go.dev/badge/github.com/mocoarow/pkgforbid.svg)](https://pkg.go.dev/github.com/mocoarow/pkgforbid)
+[![Go Report Card](https://goreportcard.com/badge/github.com/mocoarow/pkgforbid)](https://goreportcard.com/report/github.com/mocoarow/pkgforbid)
+
 `pkgforbid` is a Go static analysis tool (linter) that detects forbidden package imports, including both direct imports and transitive dependencies.
 
 
